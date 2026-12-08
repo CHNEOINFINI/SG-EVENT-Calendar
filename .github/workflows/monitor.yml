@@ -1,0 +1,55 @@
+name: Singapore Venue Event Monitor
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 0,6,12,18 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: venue-monitor
+  cancel-in-progress: false
+
+jobs:
+  extract-events:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          playwright install --with-deps chromium
+
+      - name: Extract venue events
+        run: python main.py
+
+      - name: Upload extraction report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: extraction-report
+          path: data/events.json
+
+      - name: Save event data
+        run: |
+          git config user.name "Venue Monitor"
+          git config user.email "actions@github.com"
+          git add data/events.json
+
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "Update venue event database"
+            git push
+          fi
